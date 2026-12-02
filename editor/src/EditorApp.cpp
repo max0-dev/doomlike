@@ -3,13 +3,18 @@
 #include "doomlike/Input/Mouse.h"
 #include "doomlike/Rendering/OpenGL/GLHandle.h"
 #include "doomlike/Rendering/OpenGL/GLShader.h"
+#include "doomlike/Rendering/OpenGL/GLStaticMesh.h"
 #include "doomlike/Rendering/OpenGL/GLVertexArrayObject.h"
 #include "doomlike/Rendering/OpenGL/GLVertexBufferObject.h"
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <array>
 #include <glm/glm.hpp>
+#include <memory>
 #include "doomlike/Input/InputManager.h"
+#include "doomlike/Scene/Map.h"
+#include "doomlike/Scene/TestMaps.h"
+#include "glm/ext/matrix_transform.hpp"
 
 using namespace DoomlikeEditor;
 using namespace DoomlikeCore;
@@ -92,5 +97,27 @@ void EditorApp::Render() {
     glBindTextureUnit(0, whiteTexture.get());
     vao.Bind();
     glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    // Map test
+
+    static GLShader map_shader("res/core/debug_flat.vert", "res/core/debug_flat.frag");
+    static Map map(TestMaps::MakeThreeRooms());
+    static GLVertexArrayObject map_vao;
+    static std::shared_ptr<GLStaticMesh> mesh = map.BuildMesh();
+    static bool mapInit = false;
+    if(!mapInit) {
+        map_vao.GetLayout().PushFloat(3);   // location 0: aPos (the only attribute)
+        mapInit = true;
+    }
+    map_vao.AddBuffer(mesh->GetVBO());
+    map_vao.Bind();
+    mesh->GetEBO().Bind();
+    
+    map_shader.Bind();
+    map_shader.Set("model", glm::scale(glm::identity<glm::mat4>(), glm::vec3(0.01f)));
+    map_shader.Set("view", mCamera.GetViewMatrix());
+    map_shader.Set("proj", mCamera.GetProjectionMatrix());
+    map_shader.Set("color", glm::vec3(0.8F, 0.6F, 0.4F));
+    glDrawElements(GL_TRIANGLES, mesh->GetEBO().GetCount(), GL_UNSIGNED_INT, 0);
 
 }

@@ -11,6 +11,7 @@ namespace DoomlikeCore {
 
       public:
         GLStaticMesh(const aiMesh* mesh);
+        GLStaticMesh(const std::vector<float>& vertices, const std::vector<unsigned int>& indices);
         // False when the mesh was rejected (logged) and nothing was uploaded.
         [[nodiscard]] bool IsValid() const { return mEBO.GetCount() > 0; }
         const GLVertexBufferObject& GetVBO() const { return mVBO; }

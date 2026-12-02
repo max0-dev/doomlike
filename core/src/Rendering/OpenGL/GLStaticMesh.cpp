@@ -77,3 +77,10 @@ GLStaticMesh::GLStaticMesh(const aiMesh* mesh) {
         static_cast<unsigned int>(indices.size())
     );
 }
+DoomlikeCore::GLStaticMesh::GLStaticMesh(const std::vector<float>& vertices, const std::vector<unsigned int>& indices) {
+    mVBO.BufferData(static_cast<GLsizeiptr>(vertices.size() * sizeof(float)), vertices.data());
+    mEBO.BufferData(
+        static_cast<GLsizeiptr>(indices.size() * sizeof(unsigned int)), indices.data(),
+        static_cast<unsigned int>(indices.size())
+    );
+}
