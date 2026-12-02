@@ -1,5 +1,16 @@
 {
-    "dependencies":[
-        "fmt"
-    ]
+  "dependencies": [
+    "spdlog",
+    "glew",
+    "glfw3",
+    "stb",
+    "glm",
+    "assimp",
+    "catch2",
+    {
+      "name": "glslang",
+      "host": true,
+      "features": ["tools"]
+    }
+  ]
 }

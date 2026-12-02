@@ -1,7 +1,8 @@
-#include <iostream>
-#include<fmt/printf.h>
+#include "doomlike/EditorApp.h"
+#include <KHR/khrplatform.h>
 
-int main(int, char**){
-    std::cout << "Hello, from template!\n";
-    fmt::print("Hello From fmt");
+int main() {
+    DoomlikeEditor::EditorApp app;
+
+    app.Run();
 }

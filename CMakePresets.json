@@ -1,0 +1,55 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 31, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "vs2026",
+      "displayName": "Visual Studio 2026 (multi-config)",
+      "description": "One configure for every config: writes build/vs2026/doomlike.slnx and the compile_commands.json clangd reads. Programs land in out/<Config>",
+      "generator": "Visual Studio 18 2026",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Debug;Release;RelWithDebInfo",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY": "${sourceDir}/out"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "displayName": "Debug", "configurePreset": "vs2026", "configuration": "Debug" },
+    { "name": "release", "displayName": "Release", "configurePreset": "vs2026", "configuration": "Release" },
+    { "name": "relwithdebinfo", "displayName": "RelWithDebInfo", "configurePreset": "vs2026", "configuration": "RelWithDebInfo" }
+  ],
+  "testPresets": [
+    {
+      "name": "test-base",
+      "hidden": true,
+      "configurePreset": "vs2026",
+      "output": { "outputOnFailure": true }
+    },
+    { "name": "debug", "displayName": "Debug", "inherits": "test-base", "configuration": "Debug" },
+    { "name": "release", "displayName": "Release", "inherits": "test-base", "configuration": "Release" },
+    { "name": "relwithdebinfo", "displayName": "RelWithDebInfo", "inherits": "test-base", "configuration": "RelWithDebInfo" }
+  ],
+  "workflowPresets": [
+    {
+      "name": "debug",
+      "displayName": "Debug: configure, build, test",
+      "steps": [
+        { "type": "configure", "name": "vs2026" },
+        { "type": "build", "name": "debug" },
+        { "type": "test", "name": "debug" }
+      ]
+    },
+    {
+      "name": "release",
+      "displayName": "Release: configure, build, test",
+      "steps": [
+        { "type": "configure", "name": "vs2026" },
+        { "type": "build", "name": "release" },
+        { "type": "test", "name": "release" }
+      ]
+    }
+  ]
+}
