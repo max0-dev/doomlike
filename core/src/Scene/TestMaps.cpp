@@ -1,4 +1,6 @@
 #include "doomlike/Scene/TestMaps.h"
+#include "doomlike/Rendering/OpenGL/GLTexture.h"
+#include <memory>
 
 using namespace DoomlikeCore;
 
@@ -32,46 +34,57 @@ Map TestMaps::MakeThreeRooms() {
     const VertexID c0 = map.AddVertex({192, 768});
     const VertexID c1 = map.AddVertex({320, 768});
 
+    namespace Tex = ThreeRoomsTextures;
+
     // Each side of a line gets its own sidedef, as in Doom maps.
-    auto solid = [&](VertexID from, VertexID to, SectorID sector) {
-        map.AddLinedef({.v0 = from, .v1 = to, .front = map.AddSidedef({.sector = sector})});
-    };
-    auto portal = [&](VertexID from, VertexID to, SectorID front, SectorID back) {
+    auto solid = [&](VertexID from, VertexID to, SectorID sector, TextureID middle) {
         map.AddLinedef(
             {.v0 = from,
              .v1 = to,
-             .front = map.AddSidedef({.sector = front}),
-             .back = map.AddSidedef({.sector = back})}
+             .front = map.AddSidedef({.sector = sector, .middle = middle})}
+        );
+    };
+    auto portal = [&](VertexID from, VertexID to, const Sidedef& front, const Sidedef& back) {
+        map.AddLinedef(
+            {.v0 = from, .v1 = to, .front = map.AddSidedef(front), .back = map.AddSidedef(back)}
         );
     };
 
     // Hall, clockwise: 0 1 2 3 4 5 6 7
-    solid(v0, v1, hall);
-    solid(v1, v2, hall);
-    portal(v2, v3, hall, corridor); // upper wall
-    solid(v3, v4, hall);
-    solid(v4, v5, hall);
-    portal(v5, v6, hall, step); // lower wall
-    solid(v6, v7, hall);
-    solid(v7, v0, hall);
+    solid(v0, v1, hall, Tex::Brick);
+    solid(v1, v2, hall, Tex::Brick);
+    // Upper wall, seen from the hall (the higher ceiling)
+    portal(v2, v3, {.sector = hall, .top = Tex::Lintel}, {.sector = corridor});
+    solid(v3, v4, hall, Tex::Brick);
+    solid(v4, v5, hall, Tex::Brick);
+    // Lower wall, seen from the hall (the lower floor)
+    portal(v5, v6, {.sector = hall, .bottom = Tex::Step}, {.sector = step});
+    solid(v6, v7, hall, Tex::Brick);
+    solid(v7, v0, hall, Tex::Brick);
 
     // Pillar, counter-clockwise so the hall is on the right
-    solid(p0, p1, hall);
-    solid(p1, p2, hall);
-    solid(p2, p3, hall);
-    solid(p3, p0, hall);
+    solid(p0, p1, hall, Tex::Metal);
+    solid(p1, p2, hall, Tex::Metal);
+    solid(p2, p3, hall, Tex::Metal);
+    solid(p3, p0, hall, Tex::Metal);
 
     // Step room, clockwise from the shared line (6 -> 5, which belongs to the portal above)
-    solid(v5, s0, step);
-    solid(s0, s1, step);
-    solid(s1, s2, step);
-    solid(s2, s3, step);
-    solid(s3, v6, step);
+    solid(v5, s0, step, Tex::Stone);
+    solid(s0, s1, step, Tex::Stone);
+    solid(s1, s2, step, Tex::Stone);
+    solid(s2, s3, step, Tex::Stone);
+    solid(s3, v6, step, Tex::Stone);
 
     // Corridor, clockwise from the shared line (3 -> 2)
-    solid(v2, c0, corridor);
-    solid(c0, c1, corridor);
-    solid(c1, v3, corridor);
+    solid(v2, c0, corridor, Tex::Panel);
+    solid(c0, c1, corridor, Tex::Panel);
+    solid(c1, v3, corridor, Tex::Panel);
 
     return map;
+}
+
+void TestMaps::LoadThreeRoomsTextures(Map& map) {
+    for (const char* path : ThreeRoomsTextures::Paths) {
+        map.AddTexture(std::make_shared<GLTexture>(path));
+    }
 }

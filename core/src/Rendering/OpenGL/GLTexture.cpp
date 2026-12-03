@@ -17,6 +17,8 @@ GLTexture::GLTexture(std::string source) {
         stbi_load(source.c_str(), &width, &height, &channels, 0), &stbi_image_free
     );
     if (image_data) {
+        mWidth = width;
+        mHeight = height;
         GLPixelFormat pixelFormat = GLPixelFormatFromChannels(channels);
         if (!pixelFormat.IsValid()) {
             Log::Error(std::format("Invalid color format at {}", source));

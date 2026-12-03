@@ -88,36 +88,29 @@ void EditorApp::Render() {
     glClearColor(0.1F, 0.1F, 0.1F, 1.0F);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    shader.Set("model", glm::mat4(1.0F));
+    static GLShader map_shader("res/core/debug_flat.vert", "res/core/debug_flat.frag");
+    static Map map = [] {
+        Map m = TestMaps::MakeThreeRooms();
+        TestMaps::LoadThreeRoomsTextures(m);
+        return m;
+    }();
+    static bool mapInit = false;
+    if(!mapInit) {
+        map.BuildMesh();
+        vao.AddBuffer(map.GetMesh()->GetVBO());
+        map.GetMesh()->GetEBO().Bind();
+        mapInit = true;
+    }
+
+    shader.Set("model", glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / 64.0F)));
     shader.Set("view", mCamera.GetViewMatrix());
     shader.Set("proj", mCamera.GetProjectionMatrix());
     shader.Set("cameraPos", mCamera.GetPosition());
 
-    shader.Bind();
-    glBindTextureUnit(0, whiteTexture.get());
-    vao.Bind();
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-
-    // Map test
-
-    static GLShader map_shader("res/core/debug_flat.vert", "res/core/debug_flat.frag");
-    static Map map(TestMaps::MakeThreeRooms());
-    static GLVertexArrayObject map_vao;
-    static std::shared_ptr<GLStaticMesh> mesh = map.BuildMesh();
-    static bool mapInit = false;
-    if(!mapInit) {
-        map_vao.GetLayout().PushFloat(3);   // location 0: aPos (the only attribute)
-        mapInit = true;
+    for(const auto& batch : map.GetBatches()) {
+        shader.Bind();
+        glBindTextureUnit(0, batch.texture->GetHandle());
+        vao.Bind();
+        glDrawElements(GL_TRIANGLES, batch.length, GL_UNSIGNED_INT, (void*)(batch.startIndex * sizeof(unsigned int)));
     }
-    map_vao.AddBuffer(mesh->GetVBO());
-    map_vao.Bind();
-    mesh->GetEBO().Bind();
-    
-    map_shader.Bind();
-    map_shader.Set("model", glm::scale(glm::identity<glm::mat4>(), glm::vec3(0.01f)));
-    map_shader.Set("view", mCamera.GetViewMatrix());
-    map_shader.Set("proj", mCamera.GetProjectionMatrix());
-    map_shader.Set("color", glm::vec3(0.8F, 0.6F, 0.4F));
-    glDrawElements(GL_TRIANGLES, mesh->GetEBO().GetCount(), GL_UNSIGNED_INT, 0);
-
 }

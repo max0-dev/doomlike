@@ -1,17 +1,21 @@
 #pragma once
 #include "doomlike/Rendering/OpenGL/GLStaticMesh.h"
+#include "doomlike/Rendering/OpenGL/GLTexture.h"
 #include <glm/vec2.hpp>
 #include <memory>
 #include <span>
+#include <unordered_map>
 #include <vector>
+#include "doomlike/Asset/Refs.h"
 
 namespace DoomlikeCore {
 
-    // Indices into the Map's arrays.
     using VertexID = int;
     using SectorID = int;
     using SidedefID = int;
+    using TextureID = int;
     constexpr SidedefID NoSidedef = -1;
+    constexpr TextureID NoTexture = -1;
 
     struct Sector {
         float floorZ = 0.0F;
@@ -19,14 +23,24 @@ namespace DoomlikeCore {
     };
     struct Sidedef {
         SectorID sector = -1;
+
+        TextureID top = NoTexture;
+        TextureID bottom = NoTexture;
+        TextureID middle = NoTexture;
+
+        glm::vec2 uvOffset{0.0f};
     };
-    // 2D map space, y up (like Doom). Walking v0 -> v1, the front side is on the right,
-    // so a sector's outer boundary runs clockwise and its holes counter-clockwise.
     struct Linedef {
         VertexID v0 = 0;
         VertexID v1 = 0;
         SidedefID front = NoSidedef;
         SidedefID back = NoSidedef; // NoSidedef: one-sided (solid) wall
+    };
+
+    struct MapRenderBatch {
+        unsigned int startIndex;
+        unsigned int length;
+        HardRef<GLTexture> texture;
     };
 
     class Map {
@@ -35,7 +49,10 @@ namespace DoomlikeCore {
         std::vector<Sector> mSectors;
         std::vector<Sidedef> mSidedefs;
         std::vector<Linedef> mLinedefs;
-
+        std::vector<HardRef<GLTexture>> mTextures;
+        std::unique_ptr<GLStaticMesh> mMesh;
+        std::vector<MapRenderBatch> mBatches;
+        std::vector<TextureID> mBatcheCache;
       public:
         VertexID AddVertex(glm::vec2 pos) {
             mVertices.push_back(pos);
@@ -49,6 +66,10 @@ namespace DoomlikeCore {
             mSidedefs.push_back(sidedef);
             return static_cast<SidedefID>(mSidedefs.size() - 1);
         }
+        TextureID AddTexture(HardRef<GLTexture> texture) {
+            mTextures.push_back(texture);
+            return static_cast<TextureID>(mTextures.size() - 1);
+        }
         void AddLinedef(const Linedef& linedef) { mLinedefs.push_back(linedef); }
 
         [[nodiscard]] std::span<const glm::vec2> GetVertices() const { return mVertices; }
@@ -56,6 +77,11 @@ namespace DoomlikeCore {
         [[nodiscard]] std::span<const Sidedef> GetSidedefs() const { return mSidedefs; }
         [[nodiscard]] std::span<const Linedef> GetLinedefs() const { return mLinedefs; }
 
-        std::shared_ptr<GLStaticMesh> BuildMesh() const;
+        // Null until BuildMesh() has run.
+        [[nodiscard]] const GLStaticMesh* GetMesh() const { return mMesh.get(); }
+        [[nodiscard]] const std::vector<MapRenderBatch>& GetBatches() const { return mBatches; }
+        [[nodiscard]] const std::vector<TextureID>& GetBatchCache() const { return mBatcheCache; }
+
+        void BuildMesh();
     };
 } // namespace DoomlikeCore
