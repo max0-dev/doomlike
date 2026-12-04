@@ -7,11 +7,6 @@
 using namespace DoomlikeCore;
 
 namespace {
-    struct Edge {
-        VertexID from;
-        VertexID to;
-    };
-
     // The edges facing each sector, directed so the sector is on their right.
     std::vector<std::vector<Edge>> EdgesBySector(const Map& map) {
         std::vector<std::vector<Edge>> edges(map.GetSectors().size());

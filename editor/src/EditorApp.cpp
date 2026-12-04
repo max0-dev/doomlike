@@ -102,7 +102,7 @@ void EditorApp::Render() {
         mapInit = true;
     }
 
-    shader.Set("model", glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / 64.0F)));
+    shader.Set("model", glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / 32.0F)));
     shader.Set("view", mCamera.GetViewMatrix());
     shader.Set("proj", mCamera.GetProjectionMatrix());
     shader.Set("cameraPos", mCamera.GetPosition());
@@ -111,6 +111,7 @@ void EditorApp::Render() {
         shader.Bind();
         glBindTextureUnit(0, batch.texture->GetHandle());
         vao.Bind();
+        // glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         glDrawElements(GL_TRIANGLES, batch.length, GL_UNSIGNED_INT, (void*)(batch.startIndex * sizeof(unsigned int)));
     }
 }

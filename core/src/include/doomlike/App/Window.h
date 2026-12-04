@@ -6,7 +6,7 @@
 namespace DoomlikeCore {
     struct WindowContext {
         std::string title = "Window";
-        int width = 800;
+        int width = 1600;
         int height = 800;
     };
 

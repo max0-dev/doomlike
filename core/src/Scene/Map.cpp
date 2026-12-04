@@ -2,21 +2,22 @@
 #include "doomlike/Asset/Refs.h"
 #include "doomlike/Rendering/OpenGL/GLStaticMesh.h"
 #include <algorithm>
-#include <iterator>
+#include <cstddef>
+#include <float.h>
+#include <format>
 #include <memory>
 #include <vector>
 #include "Logging/CoreLog.h"
 #include "doomlike/Rendering/OpenGL/GLTexture.h"
-#include "glm/ext/quaternion_common.hpp"
-#include "glm/ext/quaternion_geometric.hpp"
 #include "glm/ext/vector_float3.hpp"
 #include "glm/geometric.hpp"
-#include "glm/gtc/type_ptr.hpp"
+#include <ranges>
 using namespace DoomlikeCore;
 
 void Map::BuildMesh() {
     std::vector<float> vbo;
     std::vector<std::vector<unsigned int>> indicesPerTexture(mTextures.size());
+    std::vector<std::vector<Edge>> edgesPerSector(mSectors.size());
     auto pushQuad = [&](TextureID texture, unsigned int offset) {
         auto& indices = indicesPerTexture[texture];
         indices.insert(
@@ -38,6 +39,8 @@ void Map::BuildMesh() {
             // One sided wall
             Sidedef side = mSidedefs[linedef.front];
             Sector sector = mSectors[side.sector];
+
+            edgesPerSector[side.sector].emplace_back(linedef.v0, linedef.v1);
 
             HardRef<GLTexture> texture;
             // Has to have a texture for now, later will add fallback defaults
@@ -69,6 +72,11 @@ void Map::BuildMesh() {
             Sector s0 = mSectors[front.sector];
             Sector s1 = mSectors[back.sector];
             
+            if (front.sector != back.sector) {
+                edgesPerSector[front.sector].emplace_back(linedef.v0, linedef.v1);
+                edgesPerSector[back.sector].emplace_back(linedef.v1, linedef.v0);
+            }
+
             unsigned int offset = vbo.size() / 8;
             float min_floorZ = std::min(s0.floorZ, s1.floorZ);
             float max_floorZ = std::max(s0.floorZ, s1.floorZ);
@@ -137,7 +145,107 @@ void Map::BuildMesh() {
             }
         }
     }
+
+    std::vector<std::vector<Loop>> unfilteredLoopsPerSector(mSectors.size());
+    for(int sectorID = 0; sectorID < mSectors.size(); sectorID++) {
+        std::vector<Loop> loops;
+        auto& edges = edgesPerSector[sectorID];
+        if(edges.size() == 0) {
+            Log::Error(std::format("Found no edges on sector: {}", sectorID));
+            continue;
+        }
+        Loop currentLoop;
+        VertexID startPoint = edges[0].from;
+        currentLoop.push_back(edges[0].from);
+        VertexID next = edges[0].to;
+        std::vector<bool> used(edges.size(), false);
+        used[0] = true;
+
+        int usedCount = 1;
+        while (usedCount < edges.size()) {
+            bool progress = false;
+            for(int i = 0; i < edges.size(); i++) {
+                if(used[i]) { continue; }
+                const auto& edge = edges[i];
+
+                if(startPoint == -1) {
+                    startPoint = edge.from;
+                    currentLoop.push_back(startPoint);
+                    next = edge.to;
+                    used[i] = true;
+                    usedCount++;
+                    progress = true;
+                    continue;
+                }
+                if(edge.from == next) {
+                    currentLoop.push_back(next);
+                    used[i] = true;
+                    usedCount++;
+                    next = edge.to;
+                    progress = true;
+                    if(edge.to == startPoint) {
+                        loops.push_back(currentLoop);
+                        currentLoop.clear();
+                        startPoint = -1;
+                        next = -1;
+                    }
+                }
+            }
+            if(!progress) {
+                Log::Error(std::format("Unclosed loop found at sector: {}", sectorID));
+                break;
+            }
+        }
+
+        if(startPoint != -1) {
+            Log::Error(std::format("Unclosed loop found at sector: {}", sectorID));
+            loops.clear();
+        }
+
+        unfilteredLoopsPerSector[sectorID] = std::move(loops);
+    }
+
+    auto signedArea = [&](const Loop& loop) {
+        float sum = 0.0f;
+        for(int i = 0; i < loop.size(); i++) {
+            const auto& a = mVertices[loop[i]];
+            const auto& b = mVertices[loop[(i + 1) % loop.size()]];
+            sum += a.x * b.y - b.x * a.y;
+        }
+        return sum / 2.0f;
+    };
     
+    std::vector<SectorPolygon> sectorPolygons(mSectors.size());
+    for(int sectorID = 0; sectorID < unfilteredLoopsPerSector.size(); sectorID++) {
+        SectorPolygon polygon;
+        for (auto& loop : unfilteredLoopsPerSector[sectorID]) {
+            float area = signedArea(loop);
+            if(area < 0) {
+                if(!polygon.outer.empty()) {
+                    Log::Error(std::format("Caught multiple outer loops on sector: {}", sectorID));
+                    polygon = {};
+                    break;
+                }
+                else {
+                    polygon.outer = std::move(loop);
+                }
+            }
+            else if(area > 0) {
+                polygon.holes.push_back(std::move(loop));
+            }
+            else {
+                Log::Error(std::format("Zero area of a polygon of sector: {}", sectorID));
+            }
+        }
+        if(polygon.outer.empty()) {
+            if(!unfilteredLoopsPerSector[sectorID].empty()) {
+                Log::Error(std::format("No outer loop found on sector: {}", sectorID));
+                continue;
+            }
+        }
+        sectorPolygons[sectorID] = std::move(polygon);
+    }
+
     std::vector<unsigned int> ebo;
     mBatches.clear();
     for (size_t texture = 0; texture < indicesPerTexture.size(); texture++) {

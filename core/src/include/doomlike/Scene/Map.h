@@ -16,6 +16,7 @@ namespace DoomlikeCore {
     using TextureID = int;
     constexpr SidedefID NoSidedef = -1;
     constexpr TextureID NoTexture = -1;
+    using Loop = std::vector<VertexID>;
 
     struct Sector {
         float floorZ = 0.0F;
@@ -35,6 +36,16 @@ namespace DoomlikeCore {
         VertexID v1 = 0;
         SidedefID front = NoSidedef;
         SidedefID back = NoSidedef; // NoSidedef: one-sided (solid) wall
+    };
+
+    struct Edge {
+        VertexID from;
+        VertexID to;
+    };
+
+    struct SectorPolygon{
+        Loop outer;
+        std::vector<Loop> holes;
     };
 
     struct MapRenderBatch {
