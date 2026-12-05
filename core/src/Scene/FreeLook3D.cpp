@@ -13,7 +13,7 @@ FreeLook3D::FreeLook3D() {
 }
 
 void FreeLook3D::UpdateProjectionMatrix(float width, float height) {
-    mProjectionMatrix = glm::perspective(glm::radians(45.0f), width/height, 0.1f, 100.0f);
+    mProjectionMatrix = glm::perspective(glm::radians(45.0f), width/height, 0.1f, 400.0f);
 }
 
 void FreeLook3D::UpdateViewMatrix() {

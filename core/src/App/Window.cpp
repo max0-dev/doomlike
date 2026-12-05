@@ -102,6 +102,7 @@ DoomlikeCore::Window::Window(WindowContext context) : mContext(std::move(context
         glViewport(0, 0, width, height);
     });
 
+    glEnable(GL_CULL_FACE);
 }
 
 DoomlikeCore::Window::~Window() {

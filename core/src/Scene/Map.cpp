@@ -3,7 +3,7 @@
 #include "doomlike/Rendering/OpenGL/GLStaticMesh.h"
 #include <algorithm>
 #include <cstddef>
-#include <float.h>
+#include <cstdint>
 #include <format>
 #include <memory>
 #include <vector>
@@ -11,19 +11,47 @@
 #include "doomlike/Rendering/OpenGL/GLTexture.h"
 #include "glm/ext/vector_float3.hpp"
 #include "glm/geometric.hpp"
-#include <ranges>
+#include <mapbox/earcut.hpp>
+#include <array>
+
 using namespace DoomlikeCore;
+
+float Cross(glm::vec2 a, glm::vec2 b, glm::vec2 c) {
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+bool SegmentsCross(glm::vec2 a, glm::vec2 b, glm::vec2 A, glm::vec2 B) {
+    const float d1 = Cross(A, B, a);
+    const float d2 = Cross(A, B, b);
+    const float d3 = Cross(a, b, A);
+    const float d4 = Cross(a, b, B);
+
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+           ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+bool OnSegment(glm::vec2 a, glm::vec2 b, glm::vec2 p) {
+    return std::min(a.x, b.x) <= p.x && p.x <= std::max(a.x, b.x) &&
+           std::min(a.y, b.y) <= p.y && p.y <= std::max(a.y, b.y);
+}
 
 void Map::BuildMesh() {
     std::vector<float> vbo;
     std::vector<std::vector<unsigned int>> indicesPerTexture(mTextures.size());
     std::vector<std::vector<Edge>> edgesPerSector(mSectors.size());
-    auto pushQuad = [&](TextureID texture, unsigned int offset) {
+    auto pushQuad = [&](TextureID texture, unsigned int offset, bool flip) {
         auto& indices = indicesPerTexture[texture];
-        indices.insert(
-            indices.end(),
-            {offset + 0, offset + 2, offset + 1, offset + 1, offset + 2, offset + 3}
-        );
+        if(flip) {
+            indices.insert(
+                indices.end(),
+                {offset + 0, offset + 1, offset + 2, offset + 1, offset + 3, offset + 2}
+            );
+        }else {
+            indices.insert(
+                indices.end(),
+                {offset + 0, offset + 2, offset + 1, offset + 1, offset + 2, offset + 3}
+            );
+        }
     };
     for(const auto& linedef : mLinedefs) {
         if(linedef.front == NoSidedef) {
@@ -64,7 +92,7 @@ void Map::BuildMesh() {
             push_point(mVertices[linedef.v1], sector.floorZ, sector.ceilZ, glm::distance(mVertices[linedef.v1], mVertices[linedef.v0]));
             push_point(mVertices[linedef.v0], sector.ceilZ, sector.ceilZ, 0);
             push_point(mVertices[linedef.v1], sector.ceilZ, sector.ceilZ, glm::distance(mVertices[linedef.v1], mVertices[linedef.v0]));
-            pushQuad(side.middle, offset);
+            pushQuad(side.middle, offset, false);
         }
         else {
             Sidedef front = mSidedefs[linedef.front];
@@ -102,7 +130,7 @@ void Map::BuildMesh() {
                 vbo.push_back((z - anchorZ + currentSide.uvOffset.y) / texture->GetHeight());    
             };
             
-            if(min_floorZ != max_floorZ && front.bottom != NoTexture) {
+            if(min_floorZ != max_floorZ) {
                 
                 if(s1.floorZ < s0.floorZ) {
                     currentSide = back;
@@ -112,19 +140,23 @@ void Map::BuildMesh() {
                     currentSide = front;
                     flipNormal = false;
                 }
+                if(currentSide.bottom == NoTexture) { return; }
                 texture = mTextures[currentSide.bottom];
                 
-                push_point(mVertices[linedef.v0], min_floorZ, max_floorZ, 0);
-                push_point(mVertices[linedef.v1], min_floorZ, max_floorZ, glm::distance(mVertices[linedef.v1],mVertices[linedef.v0]));
-                push_point(mVertices[linedef.v0], max_floorZ, max_floorZ, 0);
-                push_point(mVertices[linedef.v1], max_floorZ, max_floorZ, glm::distance(mVertices[linedef.v1],mVertices[linedef.v0]));
-                pushQuad(currentSide.bottom, offset);
+                float dist = glm::distance(mVertices[linedef.v0],mVertices[linedef.v1]);
+
+                push_point(mVertices[linedef.v0], min_floorZ, max_floorZ, dist);
+                push_point(mVertices[linedef.v1], min_floorZ, max_floorZ, 0);
+                push_point(mVertices[linedef.v0], max_floorZ, max_floorZ, dist);
+                push_point(mVertices[linedef.v1], max_floorZ, max_floorZ, 0);
+                
+                pushQuad(currentSide.bottom, offset, flipNormal);
             }
 
             offset = vbo.size() / 8;
             float min_ceilZ = std::min(s0.ceilZ, s1.ceilZ);
             float max_ceilZ = std::max(s0.ceilZ, s1.ceilZ);
-            if(min_ceilZ != max_ceilZ && front.top != NoTexture) {
+            if(min_ceilZ != max_ceilZ) {
                 
                 if(s1.ceilZ > s0.ceilZ) {
                     currentSide = back;
@@ -134,17 +166,24 @@ void Map::BuildMesh() {
                     currentSide = front;
                     flipNormal = false;
                 }
-
+                if(currentSide.top == NoTexture) { return; }
                 texture = mTextures[currentSide.top];
 
-                push_point(mVertices[linedef.v0], min_ceilZ, min_ceilZ, 0);
-                push_point(mVertices[linedef.v1], min_ceilZ, min_ceilZ, glm::distance(mVertices[linedef.v1],mVertices[linedef.v0]));
-                push_point(mVertices[linedef.v0], max_ceilZ, min_ceilZ, 0);
-                push_point(mVertices[linedef.v1], max_ceilZ, min_ceilZ, glm::distance(mVertices[linedef.v1],mVertices[linedef.v0]));
-                pushQuad(currentSide.top, offset);
+                float dist = glm::distance(mVertices[linedef.v0],mVertices[linedef.v1]);
+                float u0 = flipNormal ? 0.0f : dist;
+                float u1 = flipNormal ? dist : 0.0f;
+
+                push_point(mVertices[linedef.v0], min_ceilZ, min_ceilZ, u0);
+                push_point(mVertices[linedef.v1], min_ceilZ, min_ceilZ, u1);
+                push_point(mVertices[linedef.v0], max_ceilZ, min_ceilZ, u0);
+                push_point(mVertices[linedef.v1], max_ceilZ, min_ceilZ, u1);
+
+                pushQuad(currentSide.top, offset, flipNormal);
             }
         }
     }
+
+    // Sorting edges to loops
 
     std::vector<std::vector<Loop>> unfilteredLoopsPerSector(mSectors.size());
     for(int sectorID = 0; sectorID < mSectors.size(); sectorID++) {
@@ -205,6 +244,8 @@ void Map::BuildMesh() {
         unfilteredLoopsPerSector[sectorID] = std::move(loops);
     }
 
+    // Sorting loops into proper polygons
+
     auto signedArea = [&](const Loop& loop) {
         float sum = 0.0f;
         for(int i = 0; i < loop.size(); i++) {
@@ -246,8 +287,191 @@ void Map::BuildMesh() {
         sectorPolygons[sectorID] = std::move(polygon);
     }
 
+    // Sorting polygons to bridged loops
+    // Tried to implement my own clipping algorithm and then realized i could use earclip, i treasure it
+    /*
+    std::vector<Loop> bridgedLoopsPerSector(mSectors.size()); 
+    for(int sectorID = 0; sectorID < sectorPolygons.size(); sectorID++) {
+        const auto& polygon = sectorPolygons[sectorID];
+        std::vector<Edge> bridges;
+        std::vector<bool> bridgedHoles(polygon.holes.size(), false);
+
+        bool failed = false;
+
+        for(int holeIndex = 0; holeIndex < polygon.holes.size(); holeIndex++) {
+            const auto& hole = polygon.holes[holeIndex];
+            Edge bridge{.from=-1, .to=-1};
+            for(const auto& vertexID : hole) {
+                const auto& a = mVertices[vertexID];
+
+                auto checkCrossing = [](glm::vec2 a, glm::vec2 b, glm::vec2 A, glm::vec2 B) {
+                    if(SegmentsCross(a, b, A, B)) { return true; }
+                    if(A != a && A != b && Cross(a, b, A) == 0 && OnSegment(a, b, A)) { return true; }
+                    return false;
+                };
+
+                auto checkEndpoints = [&](VertexID from, VertexID to) {
+                    for(const auto& bridge : bridges) {
+                        if(bridge.from == from || bridge.from == to || bridge.to == from || bridge.to == to) { return true; }
+                    }
+                    return false;
+                };
+
+                for (const auto& bID : polygon.outer) {
+                    const auto& b = mVertices[bID];
+
+                    bool crossed = false;
+                    for (const auto& edge : edgesPerSector[sectorID]) {
+                        const auto& A = mVertices[edge.from];
+                        const auto& B = mVertices[edge.to];
+
+                        if(checkCrossing(a, b, A, B)) { crossed = true; }
+                    }
+                    for (const auto& edge : bridges) {
+                        const auto& A = mVertices[edge.from];
+                        const auto& B = mVertices[edge.to];
+
+                        if(checkCrossing(a, b, A, B)) { crossed = true; }
+                    }
+
+                    if(checkEndpoints(bID, vertexID)) { crossed = true; }
+
+                    if(!crossed) {
+                        bridge.from = bID;
+                        bridge.to = vertexID;
+                        bridgedHoles[holeIndex] = true;
+                        break;
+                    }
+                }
+                if(bridge.from != -1) {
+                    bridges.push_back(bridge);
+                    break;              
+                } else {
+                    for (int i = 0; i < polygon.holes.size(); i++) {
+                        const auto& bridgedHole = polygon.holes[i];
+                        if(bridgedHole == hole || bridgedHoles[i] == false) { continue; }
+                        
+                        for (const auto& bID : bridgedHole) {
+                            const auto& b = mVertices[bID];
+    
+                            bool crossed = false;
+                            for (const auto& edge : edgesPerSector[sectorID]) {
+                                const auto& A = mVertices[edge.from];
+                                const auto& B = mVertices[edge.to];
+    
+                                if(checkCrossing(a, b, A, B)) { crossed = true; }
+                            }
+                            for (const auto& edge : bridges) {
+                                const auto& A = mVertices[edge.from];
+                                const auto& B = mVertices[edge.to];
+    
+                                if(checkCrossing(a, b, A, B)) { crossed = true; }
+                            }
+
+                            if(checkEndpoints(bID, vertexID)) { crossed = true; }
+
+                            if(!crossed) {
+                                bridge.from = bID;
+                                bridge.to = vertexID;
+                                bridgedHoles[holeIndex] = true;
+                                break;
+                            }
+                        }
+                    }
+                    if(bridge.from != -1) {
+                        bridges.push_back(bridge);
+                        break;
+                    }
+                }
+            }
+            if(bridge.from == -1) {
+                Log::Error(std::format("No bridge found when building sector polygon on sector: {}", sectorID));
+                failed = true;
+            }
+        }
+
+        if(failed) { continue; }
+
+        Loop bridgedLoop;
+        for(const auto& vertex : polygon.outer) {
+            bridgedLoop.push_back(vertex);
+        }
+        std::vector<bool> usedBridges(bridges.size(), false);
+        for(int v = 0; v < bridgedLoop.size(); v++) {          
+            for(int b = 0; b < bridges.size(); b++) {
+                const auto& vertex = bridgedLoop[v];
+                const auto& bridge = bridges[b];
+                if(bridge.from == vertex && usedBridges[b] == false) {
+                    for(const auto& hole : polygon.holes) {
+                        auto it = std::ranges::find(hole, bridge.to);
+                        if(it != hole.end()) {
+                            // bridging
+                            usedBridges[b] = true;
+                            int pos = it - hole.begin();
+                            for(int k = 0; k <= hole.size(); k++) {
+                                int index = (pos + k) % hole.size();
+                                bridgedLoop.insert(bridgedLoop.begin() + (v + 1) + k, hole[index]);
+                            }
+                            bridgedLoop.insert(bridgedLoop.begin() + (v + 1) + (hole.size() + 1), bridgedLoop[v]);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        bridgedLoopsPerSector[sectorID] = std::move(bridgedLoop);
+    }
+    */
     std::vector<unsigned int> ebo;
     mBatches.clear();
+
+    using Point = std::array<float, 2>;
+    
+    for(int sectorID = 0; sectorID < sectorPolygons.size(); sectorID++) {
+        const auto& polygon = sectorPolygons[sectorID];
+        std::vector<std::vector<Point>> rings;
+        std::vector<VertexID> ids;
+    
+        auto addRing = [&](const Loop& loop) {
+            auto& ring = rings.emplace_back();
+            for(const auto& id : loop) {
+                ring.push_back({mVertices[id].x, mVertices[id].y});
+                ids.push_back(id);
+            }
+        };
+
+        addRing(polygon.outer);
+        for(const auto& hole : polygon.holes) { addRing(hole); }
+        std::vector<uint32_t> tris = mapbox::earcut<uint32_t>(rings);
+        if(tris.empty()) { continue; }
+        bool earcutClockwise = Cross(mVertices[ids[tris[0]]], mVertices[ids[tris[1]]], mVertices[ids[tris[2]]]) < 0.0f;
+
+        auto emitFlat = [&](TextureID textureID, float z, float normalY, bool clockwise) {
+            if(textureID == NoTexture) { return; }
+            const auto& texture = mTextures[textureID];
+            unsigned int offset = vbo.size() / 8;
+
+            for(const auto& v : ids) {
+                const auto& vertex = mVertices[v];
+                vbo.insert(vbo.end(), {vertex.x, z, vertex.y, 0.0f, normalY, 0.0f, vertex.x / texture->GetWidth(), vertex.y / texture->GetHeight()});
+            }
+
+            bool flip = clockwise != earcutClockwise;
+
+            for(int i = 0; i < tris.size(); i+=3) {
+                //{offset + 0, offset + 2, offset + 1, offset + 1, offset + 2, offset + 3}
+                indicesPerTexture[textureID].push_back(offset + tris[i]);
+                indicesPerTexture[textureID].push_back(offset + tris[i + (flip ? 2 : 1)]);
+                indicesPerTexture[textureID].push_back(offset + tris[i + (flip ? 1 : 2)]);
+            }
+        };
+
+        const auto& sector = mSectors[sectorID];
+        emitFlat(sector.floorTexture, sector.floorZ, 1.0f, true);
+        emitFlat(sector.ceilTexture, sector.ceilZ, -1.0f, false);
+    }
+
     for (size_t texture = 0; texture < indicesPerTexture.size(); texture++) {
         const auto& indices = indicesPerTexture[texture];
         if (indices.empty()) {

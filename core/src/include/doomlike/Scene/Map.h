@@ -21,6 +21,8 @@ namespace DoomlikeCore {
     struct Sector {
         float floorZ = 0.0F;
         float ceilZ = 0.0F;
+        TextureID floorTexture = NoTexture;
+        TextureID ceilTexture = NoTexture;
     };
     struct Sidedef {
         SectorID sector = -1;

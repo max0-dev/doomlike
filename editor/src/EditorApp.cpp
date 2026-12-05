@@ -9,7 +9,9 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <array>
+#include <chrono>
 #include <glm/glm.hpp>
+#include <spdlog/spdlog.h>
 #include <memory>
 #include "doomlike/Input/InputManager.h"
 #include "doomlike/Scene/Map.h"
@@ -90,19 +92,28 @@ void EditorApp::Render() {
 
     static GLShader map_shader("res/core/debug_flat.vert", "res/core/debug_flat.frag");
     static Map map = [] {
-        Map m = TestMaps::MakeThreeRooms();
-        TestMaps::LoadThreeRoomsTextures(m);
+        // Any map from TestMaps.h; the large ones take a size, e.g. MakeRoomGrid(64),
+        // MakePillarField(48), MakeStarRoom(10000).
+        Map m = TestMaps::MakeDoomlikeLevel(1, 256);
+        TestMaps::LoadTextures(m);
         return m;
     }();
     static bool mapInit = false;
     if(!mapInit) {
+        const auto buildStart = std::chrono::steady_clock::now();
         map.BuildMesh();
+        const std::chrono::duration<double, std::milli> buildTime =
+            std::chrono::steady_clock::now() - buildStart;
+        spdlog::info(
+            "BuildMesh: {:.1f} ms ({} sectors, {} linedefs)", buildTime.count(),
+            map.GetSectors().size(), map.GetLinedefs().size()
+        );
         vao.AddBuffer(map.GetMesh()->GetVBO());
         map.GetMesh()->GetEBO().Bind();
         mapInit = true;
     }
 
-    shader.Set("model", glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / 32.0F)));
+    shader.Set("model", glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / 64.0F)));
     shader.Set("view", mCamera.GetViewMatrix());
     shader.Set("proj", mCamera.GetProjectionMatrix());
     shader.Set("cameraPos", mCamera.GetPosition());

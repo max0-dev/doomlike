@@ -16,6 +16,8 @@ find_package(GLEW CONFIG REQUIRED)
 find_package(Stb REQUIRED)
 find_package(glm CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
+find_package(glslang CONFIG REQUIRED)
+find_package(earcut_hpp CONFIG REQUIRED)
 
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/include)
 target_include_directories(core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -30,4 +32,8 @@ target_link_libraries(core PUBLIC
     GLEW::GLEW
     glm::glm
     assimp::assimp
+    glslang::glslang
+    glslang::glslang-default-resource-limits
+    glslang::SPIRV
+    earcut_hpp::earcut_hpp
 )

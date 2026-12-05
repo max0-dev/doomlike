@@ -11,6 +11,7 @@
       "name": "glslang",
       "host": true,
       "features": ["tools"]
-    }
+    },
+    "earcut-hpp"
   ]
 }
